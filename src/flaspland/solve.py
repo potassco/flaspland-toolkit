@@ -23,6 +23,7 @@ from clingo.application import clingo_main
 
 # rendering visualizations
 from flatland.envs.rail_env import RailEnvActions
+from flatland.envs.step_utils.states import TrainState
 from flatland.utils.rendertools import RenderTool
 import imageio.v2 as imageio
 from PIL import Image, ImageDraw, ImageFont
@@ -114,9 +115,84 @@ class OutputLogManager():
     def save(self,directory) -> None:
         """ save output log to local drive """
         with open(os.path.join(directory, "paths.csv"), "w") as f:
-            f.write("agent;timestep;position;direction;status;given_command\n")
+            f.write("agent;timestep;position;direction;status;given_command;result\n")
             for log in self.logs:
                 f.write(log)
+
+def is_invalid_action(env, agent, action) -> bool:
+    """ before env.step(): is this a movement the track does not allow from the agent's current (or starting) cell? """
+    if not RailEnvActions.is_moving_action(action) or agent.state == TrainState.DONE:
+        return(False)
+    configuration = agent.current_configuration or agent.initial_configuration
+    return(env.rail.apply_action_independent(action, configuration) is None)
+
+
+def get_result(env, a, before, action, invalid, new_malfs) -> str:
+    """
+    after env.step(): what the action at this timestep led to, comma-separated (empty if nothing notable)
+      invalid_action - the track does not allow this movement here (the train is stopped)
+      turn_ignored   - a turn was given, but the train went on without turning (Flatland treats it as move_forward)
+      deadlocked     - head-on with another train (each wants the other's cell)
+      blocked        - wanted to enter a cell, but another train holds it or won the conflict for it
+      malfunction    - a malfunction started this step
+      finished       - reached its target this step
+    """
+    agent = env.agents[a]
+    state_before, configuration_before = before
+    results = []
+    if invalid:
+        results.append('invalid_action')
+    turns = {RailEnvActions.MOVE_LEFT: -1, RailEnvActions.MOVE_RIGHT: 1}
+    after = agent.current_configuration
+    if action in turns and configuration_before is not None and after is not None and after[0] != configuration_before[0]:
+        if after[1] != (configuration_before[1] + turns[action]) % 4:
+            results.append('turn_ignored')
+    if a in env.motion_check.deadlocked:
+        results.append('deadlocked')
+    elif a in env.motion_check.stopped:
+        # motion_check also lists agents that did not try to move; only report the ones that did
+        data = env.temp_transition_data[a]
+        if data.current_resource != env.resource_map.get_resource(data.new_configuration):
+            results.append('blocked')
+    if a in new_malfs:
+        results.append('malfunction')
+    if agent.state == TrainState.DONE and state_before != TrainState.DONE:
+        results.append('finished')
+    return(','.join(results))
+
+
+def render_frame(env_renderer, filename, label) -> None:
+    """ render the current state of the env to filename, with the timestep label in the corner """
+    env_renderer.render_env(show=True, show_observations=False, show_predictions=False)
+    env_renderer.gl.save_image(filename)
+    env_renderer.reset()
+
+    # add red numbers in the corner
+    with Image.open(filename) as img:
+        draw = ImageDraw.Draw(img)
+        padding = 10
+        font_size = int(min(img.width, img.height) * 0.10)
+        try:
+            font = ImageFont.truetype(str(FONT), font_size)
+        except IOError:
+            font = ImageFont.load_default()
+
+        # prepare text
+        text = f"{label}"
+        size = font.getbbox(text)
+        text_width = size[2]-size[0]
+        text_position = (img.width - text_width - padding, padding)
+
+        # draw text borders
+        x, y = text_position
+        border_color = "black"
+        for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]:
+            draw.text((x + dx, y + dy), text, fill=border_color, font=font)
+
+        # draw text
+        draw.text(text_position, text, fill="red", font=font)
+        img.save(filename)
+
 
 def get_position_and_direction(agent) -> tuple:
     """ get an agent's position and direction; position is None while the agent is off the map """
@@ -196,64 +272,47 @@ def main(argv=None) -> int:
 
     actions = sim.build_actions()
 
+    # frame 0 shows the state before the first action, matching timestep 0 in the plan and the log
+    if env_renderer is not None:
+        filename = os.path.join(frames.name, 'flatland_frame_{:04d}.png'.format(0))
+        render_frame(env_renderer, filename, 0)
+        images.append(imageio.imread(filename))
+
     timestep = 0
     while len(actions) > timestep:
-        # add to the log
+        # state at this timestep, before the action is applied
+        rows = {}
         for a in actions[timestep]:
-            position, direction = get_position_and_direction(env.agents[a])
-            log.add(f'{a};{timestep};{position};{dir_map[direction]};{state_map[env.agents[a].state]};{action_map[actions[timestep][a]]}\n')
+            agent = env.agents[a]
+            position, direction = get_position_and_direction(agent)
+            invalid = is_invalid_action(env, agent, actions[timestep][a])
+            rows[a] = (f'{a};{timestep};{position};{dir_map[direction]};{state_map[agent.state]};{action_map[actions[timestep][a]]}', (agent.state, agent.current_configuration), invalid)
 
         _, _, done, info = env.step(actions[timestep])
+
+        # check for new malfunctions
+        new_malfs = mal.check(info)
+
+        # add to the log, with what the action led to
+        for a, (row, before, invalid) in rows.items():
+            log.add(f'{row};{get_result(env, a, before, actions[timestep][a], invalid, new_malfs)}\n')
+
+        # render the state after the action, i.e. the state at timestep + 1
+        if env_renderer is not None:
+            filename = os.path.join(frames.name, 'flatland_frame_{:04d}.png'.format(timestep + 1))
+            render_frame(env_renderer, filename, timestep + 1)
+            images.append(imageio.imread(filename))
 
         # end if simulation is finished
         if done['__all__'] and timestep < len(actions)-1:
             warnings.warn('Simulation has reached its end before actions list has been exhausted.')
             break
 
-        # check for new malfunctions
-        new_malfs = mal.check(info)
-
         if len(new_malfs) > 0:
             context = sim.provide_context(actions, timestep, mal.get())
             actions = sim.update_actions(context)
 
         mal.deduct() #??? where in the loop should this go - before context?
-        
-        # render an image
-        filename = os.path.join(frames.name, 'flatland_frame_{:04d}.png'.format(timestep))
-        if env_renderer is not None:
-            env_renderer.render_env(show=True, show_observations=False, show_predictions=False)
-            env_renderer.gl.save_image(filename)
-            env_renderer.reset()
-
-            # add red numbers in the corner
-            with Image.open(filename) as img:
-                draw = ImageDraw.Draw(img)
-                padding = 10
-                font_size = int(min(img.width, img.height) * 0.10)
-                try:
-                    font = ImageFont.truetype(str(FONT), font_size)
-                except IOError:
-                    font = ImageFont.load_default()
-                
-                # prepare text
-                text = f"{timestep}"
-                size = font.getbbox(text)
-                text_width = size[2]-size[0]
-                text_position = (img.width - text_width - padding, padding)
-                
-                # draw text borders
-                x, y = text_position
-                border_color = "black"
-                for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]:
-                    draw.text((x + dx, y + dy), text, fill=border_color, font=font)
-                
-                # draw text
-                draw.text(text_position, text, fill="red", font=font)
-                img.save(filename)
-
-            images.append(imageio.imread(filename))
-        # images.append(imageio.imread(filename))
 
         timestep = timestep + 1
 

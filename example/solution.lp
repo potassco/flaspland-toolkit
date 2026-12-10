@@ -23,8 +23,8 @@ action(train(0),move_forward,17).
 action(train(0),move_forward,18).
 action(train(0),move_forward,19).
 action(train(0),move_forward,20).
-action(train(0),move_forward,21).
-action(train(0),move_right,22).		% follow the switch to the right
+action(train(0),move_right,21).		% follow the switch to the right
+action(train(0),move_forward,22).		
 
 
 % actions for train 1

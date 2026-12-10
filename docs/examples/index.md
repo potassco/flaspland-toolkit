@@ -54,17 +54,19 @@ Your encodings have to produce atoms of exactly this form. The run writes
 `output/<date>_<time>/paths.csv`, which shows what happened at every step:
 
 ```text
-agent;timestep;position;direction;status;given_command
-0;0;None;e;waiting;wait
-1;0;None;w;waiting;wait
-0;1;None;e;ready to depart;move_forward
-1;1;None;w;ready to depart;move_forward
-0;2;(13, 10);e;moving;move_forward
-1;2;(6, 23);w;moving;move_forward
+agent;timestep;position;direction;status;given_command;result
+0;0;None;e;waiting;wait;
+1;0;None;w;waiting;wait;
+0;1;None;e;ready to depart;move_forward;
+1;1;None;w;ready to depart;move_forward;
+0;2;(13, 10);e;moving;move_forward;
+1;2;(6, 23);w;moving;move_forward;
 ```
 
 `position` is `None` while a train is not on the map yet (or has already been
-removed at its target).
+removed at its target). The `result` column says what each action led to,
+such as `blocked`, `turn_ignored` or `finished`; see the
+[API reference](../reference/api/index.md) for the full list.
 
 !!! tip
     Add `--no-render` to skip the animation. Runs are much faster, and
