@@ -314,8 +314,6 @@ def generate_valid_env(args: argparse.Namespace, seeds) -> tuple[RailEnv, int | 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    print(f"name = {args.name!r}")
-    return 0  # just for debugging
 
     path = create_dirs()
     start_index = find_start(path)
