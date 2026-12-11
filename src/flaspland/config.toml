@@ -32,6 +32,14 @@ max_duration = 50                # longest malfunction, in steps
 # Leave commented out for fresh random environments.
 # seed = 42
 
+# --- file names -------------------------------------------------------------
+# By default environments are saved as env_001--<trains>_<cities>, env_002--...
+# Uncomment one of these to name them city_001, city_002, ... or
+# test_env_001--<trains>_<cities>, ... instead. Each name or prefix is numbered
+# on its own. --name/--prefix on the command line replace the value set here.
+# name = "city"
+# prefix = "test"
+
 # --- train speeds -----------------------------------------------------------
 # Share of trains running at each speed (1.0 = one cell per step).
 # Speeds must be quoted and the shares must add up to 1.

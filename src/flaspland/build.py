@@ -105,7 +105,7 @@ CONFIG_TYPES = {
     "line_length": int, "seed": int, "grid_mode": bool, "max_rails_between_cities": int,
     "max_rail_pairs_in_city": int, "remove_agents_at_target": bool,
     "speed_ratio_map": dict, "malfunction_rate": float,
-    "min_duration": int, "max_duration": int,
+    "min_duration": int, "max_duration": int, "name": str, "prefix": str,
 }
 
 
@@ -153,8 +153,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="TOML file with the generation parameters (flags override it); "
                              "default: config.toml in the current folder, if it exists")
     parser.add_argument("-n", "--name", metavar="NAME", default=None,
-                        help="base file name for the saved environment(s); "
-                             "default: numbered env_NNN--<agents>_<cities>")
+                        help="save as NAME_001, NAME_002, ... instead of env_NNN--<agents>_<cities>")
+    parser.add_argument("-p", "--prefix", metavar="PREFIX", default=None,
+                        help="save as PREFIX_env_NNN--<agents>_<cities>")
 
     grid = parser.add_argument_group("grid")
     grid.add_argument("--width", type=positive_int, metavar="N", help="grid width in cells")
@@ -214,6 +215,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error(f"config file not found: {config}")
 
     args = parser.parse_args(argv)
+
+    # --name and --prefix exclude each other; one given on the command line replaces
+    # the other from the config file
+    if pre.name is not None and pre.prefix is not None:
+        parser.error("use either --name or --prefix, not both")
+    if pre.name is not None:
+        args.prefix = None
+    if pre.prefix is not None:
+        args.name = None
+    if args.name is not None and args.prefix is not None:
+        parser.error(f"{config} sets both name and prefix; keep only one")
+
     validate(parser, args)
     return args
 
@@ -242,6 +255,10 @@ def validate(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     if args.min_duration > args.max_duration:
         parser.error(f"--min-duration ({args.min_duration}) is greater than "
                      f"--max-duration ({args.max_duration})")
+    for name in ("name", "prefix"):
+        value = getattr(args, name)
+        if value is not None and (not value.strip() or any(c in value for c in '/\\:')):
+            parser.error(f"{name} must be a plain file name (no '/', '\\' or ':'), got {value!r}")
     if not math.isclose(sum(args.speed_ratio_map.values()), 1.0):
         parser.error(f"speed ratios must sum to 1, got {sum(args.speed_ratio_map.values())}")
 
@@ -315,13 +332,22 @@ def generate_valid_env(args: argparse.Namespace, seeds) -> tuple[RailEnv, int | 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
+    # each name or prefix is its own numbered series
+    if args.name is not None:
+        series = args.name
+    elif args.prefix is not None:
+        series = f"{args.prefix}_env"
+    else:
+        series = "env"
+    tag = "" if args.name is not None else f"--{args.number_of_agents}_{args.max_num_cities}"
+
     path = create_dirs()
-    start_index = find_start(path)
+    start_index = find_start(path, series)
     failures = 0
     seeds = itertools.repeat(None) if args.seed is None else itertools.count(args.seed)
 
     for i in range(start_index, start_index + args.num_envs):
-        file_name = f"env_{i:03d}--{args.number_of_agents}_{args.max_num_cities}"
+        file_name = f"{series}_{i:03d}{tag}"
         seed = None
 
         try:

@@ -38,6 +38,8 @@ unless given as a flag (flag > config file > built-in default).
 | --- | --- | --- |
 | `num_envs` | `1` | Number of environments to create. |
 | `-c`, `--config FILE` | `config.toml` | TOML file with the settings. |
+| `-n`, `--name NAME` | | Save as `NAME_001`, `NAME_002`, ... instead of the default name. |
+| `-p`, `--prefix PREFIX` | | Save as `PREFIX_env_<number>--<trains>_<cities>`. |
 | `-s`, `--seed N` | random | First seed. Every attempt uses the next seed, so a run can be repeated exactly. |
 | `--width N`, `--height N` | `30` | Size of the grid in cells. |
 | `--cities N` | `2` | Maximum number of cities (at least 2). |
@@ -51,8 +53,17 @@ unless given as a flag (flag > config file > built-in default).
 | `--malfunction-rate P` | `0.0` | Chance per train and step of a breakdown (0 = none). |
 | `--min-duration N`, `--max-duration N` | `20`, `50` | Shortest and longest breakdown, in steps. |
 
-Environments are named `env_<number>--<trains>_<cities>`. Numbering continues
-after the highest existing environment.
+Environments are named `env_<number>--<trains>_<cities>`, or as set by `--name`
+or `--prefix` (only one of the two can be used). Every name and prefix is
+numbered on its own, continuing after the highest existing number, so a single
+environment gets a number too and nothing is ever overwritten:
+
+| Command | Files in `envs/pkl/` afterwards |
+| --- | --- |
+| `flaspland build` | `env_001--2_2.pkl` |
+| `flaspland build 2 --name city` | `city_001.pkl`, `city_002.pkl` |
+| `flaspland build --name city` | `city_003.pkl` |
+| `flaspland build --prefix test` | `test_env_001--2_2.pkl` |
 
 ### config.toml
 
@@ -77,6 +88,8 @@ min_duration = 20
 max_duration = 50
 
 # seed = 42
+
+# name = "city"      # or: prefix = "test" (not both)
 
 # keep this section last
 [speed_ratio_map]

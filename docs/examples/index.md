@@ -96,7 +96,8 @@ Each environment is saved three times under the same name,
 | `envs/png/env_001--2_2.png` | you: a picture of the network |
 
 Numbers continue from the highest existing one, so earlier environments are
-never overwritten.
+never overwritten. Use `--name city` to get `city_001`, `city_002`, ... or
+`--prefix test` to get `test_env_001--2_2`, ...
 
 Any setting can be changed for a single run with a flag. For example, five
 environments with four trains, three cities and one intermediate stop per

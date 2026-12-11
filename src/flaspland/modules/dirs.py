@@ -20,17 +20,15 @@ def create_dirs():
     return(file_location)
 
 
-def find_start(dir):
+def find_start(dir, series='env'):
     """
-    find the maximum environment number in the current directory
+    find the next free number in a series of environments, e.g. env_001--2_2, env_002--2_2, ... or city_001, ...
+    only files of that series count, so each name or prefix is numbered on its own
     """
+    pattern = re.compile(re.escape(series) + r'_(\d+)(--.*)?\.pkl')
     max_env = 0
-    try:
-        for f in os.listdir(dir + 'pkl/'):
-            if re.match(r'env_(\d+).*?\.pkl', f):
-                env_num = int(re.match(r'env_(\d+).*?\.pkl', f)[1])
-                if env_num > max_env:
-                    max_env = env_num
-        return(max_env+1)
-    except:
-        raise TypeError("We have a problem.")
+    for f in os.listdir(dir + 'pkl/'):
+        match = pattern.fullmatch(f)
+        if match:
+            max_env = max(max_env, int(match[1]))
+    return(max_env+1)

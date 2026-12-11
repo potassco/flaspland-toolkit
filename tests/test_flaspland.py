@@ -102,6 +102,46 @@ class TestBuild(InTempDir):
         self.assertTrue(Path("envs", "pkl", "env_001--3_2.pkl").is_file())
         self.assertTrue(Path("envs", "pkl", "env_002--1_2.pkl").is_file())
 
+    def build(self, *args: str) -> int:
+        """
+        Run `flaspland build` on a small grid and return its exit code.
+        """
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return cli.main(["build", "--seed", "1", "--width", "25", "--height", "25", *args])
+
+    def test_name(self) -> None:
+        """
+        --name starts its own series that is always numbered, whether one or several environments are built.
+        """
+        self.build()
+        self.build("--name", "city")
+        self.build("2", "--name", "city")
+        self.build("--name", "city")
+        names = sorted(p.name for p in Path("envs", "pkl").iterdir())
+        self.assertEqual(names, ["city_001.pkl", "city_002.pkl", "city_003.pkl", "city_004.pkl", "env_001--2_2.pkl"])
+        self.assertTrue(Path("envs", "lp", "city_004.lp").is_file())
+
+    def test_prefix(self) -> None:
+        """
+        --prefix keeps the default name behind the prefix, numbered on its own.
+        """
+        self.build()
+        self.build("2", "--prefix", "test")
+        names = sorted(p.name for p in Path("envs", "pkl").iterdir())
+        self.assertEqual(names, ["env_001--2_2.pkl", "test_env_001--2_2.pkl", "test_env_002--2_2.pkl"])
+
+    def test_name_and_prefix(self) -> None:
+        """
+        --name and --prefix exclude each other; on the command line, either one replaces the other from config.toml.
+        """
+        with self.assertRaises(SystemExit):
+            self.build("--name", "a", "--prefix", "b")
+        Path("config.toml").write_text('name = "cfg"\n', encoding="utf-8")
+        self.build()
+        self.build("--prefix", "flag")
+        names = sorted(p.name for p in Path("envs", "pkl").iterdir())
+        self.assertEqual(names, ["cfg_001.pkl", "flag_env_001--2_2.pkl"])
+
 
 class TestSolve(InTempDir):
     """
