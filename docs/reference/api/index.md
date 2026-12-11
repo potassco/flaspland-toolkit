@@ -109,8 +109,23 @@ Each run creates a new folder `output/<date>_<time>/` containing:
 
 | File | Contents |
 | --- | --- |
-| `animation.gif` | The simulation, one frame per step (not created with `--no-render`). |
-| `paths.csv` | One line per train and step: `agent;timestep;position;direction;status;given_command`. |
+| `animation.gif` | The simulation, one frame per step, labelled with the timestep it shows (not created with `--no-render`). |
+| `paths.csv` | One line per train and step: `agent;timestep;position;direction;status;given_command;result`. |
 
 The `status` column is one of `waiting`, `ready to depart`, `moving`,
 `stopped`, `malfunction (on map)`, `malfunction (off map)` and `done`.
+
+Timesteps follow the plan: the line for timestep `T` shows a train's position,
+direction and status *before* `action(train(Z),Action,T)` is carried out, and
+frame `T` of the animation shows the same moment. The `result` column says what
+that action led to in Flatland. It is empty if nothing notable happened, and
+otherwise lists one or more of the following, separated by commas:
+
+| Result | Meaning |
+| --- | --- |
+| `invalid_action` | The track does not allow this movement here, e.g. `move_forward` when facing a split without a straight track. The train is stopped. |
+| `turn_ignored` | `move_left` or `move_right` was given where the train cannot turn, so Flatland moved it forward instead. |
+| `deadlocked` | Head-on with another train: each wants the other's cell, so neither moves. |
+| `blocked` | The train wanted to enter a cell, but another train holds it or won the conflict for it (the train with the lower number wins). |
+| `malfunction` | A malfunction started this step. |
+| `finished` | The train reached its target this step. |

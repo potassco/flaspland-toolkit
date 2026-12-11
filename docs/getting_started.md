@@ -127,7 +127,8 @@ flaspland solve envs/pkl/test.pkl test.lp
 When it finishes you will find a new folder `output/<date>_<time>/` with:
 
 - `animation.gif`: the trains moving through the network, and
-- `paths.csv`: the position, direction and status of every train at every step.
+- `paths.csv`: the position, direction and status of every train at every step,
+  and what each action led to.
 
 If you see an error instead, look it up on the [Help](community/help.md) page.
 

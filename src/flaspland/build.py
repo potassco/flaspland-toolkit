@@ -152,6 +152,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-c", "--config", type=Path, metavar="FILE", default=None,
                         help="TOML file with the generation parameters (flags override it); "
                              "default: config.toml in the current folder, if it exists")
+    parser.add_argument("-n", "--name", metavar="NAME", default=None,
+                        help="base file name for the saved environment(s); "
+                             "default: numbered env_NNN--<agents>_<cities>")
 
     grid = parser.add_argument_group("grid")
     grid.add_argument("--width", type=positive_int, metavar="N", help="grid width in cells")
@@ -311,6 +314,8 @@ def generate_valid_env(args: argparse.Namespace, seeds) -> tuple[RailEnv, int | 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    print(f"name = {args.name!r}")
+    return 0  # just for debugging
 
     path = create_dirs()
     start_index = find_start(path)
